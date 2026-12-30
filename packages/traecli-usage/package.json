@@ -1,0 +1,66 @@
+{
+  "name": "@eya46/magpie-traecli-usage",
+  "version": "0.2.0",
+  "description": "TRAE CLI 与 TRAE CN 桌面端用量、会话和积分统计，支持同步到 Magpie 用量账本。",
+  "author": "eya46",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "page",
+    "ui",
+    "LICENSE"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-page",
+    "trae",
+    "trae-cn",
+    "traecli",
+    "usage"
+  ],
+  "engines": {
+    "node": ">=22",
+    "magpie": ">=0.1.8045"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eya46/magpie-plugins.git",
+    "directory": "packages/traecli-usage"
+  },
+  "homepage": "https://github.com/eya46/magpie-plugins/tree/main/packages/traecli-usage",
+  "bugs": {
+    "url": "https://github.com/eya46/magpie-plugins/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:host": "node --test test/host.integration.mjs"
+  },
+  "magpie": {
+    "page": {
+      "title": "TRAE CLI",
+      "titles": { "zh": "TRAE CLI 统计" },
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "service": { "port": 3547, "option": "port" }
+    },
+    "permissions": [],
+    "options": {
+      "port": 3547,
+      "sync": true,
+      "syncDesktop": false,
+      "gatewayPort": 3425,
+      "intervalSeconds": 120,
+      "cliHome": "",
+      "traeExecutable": "",
+      "yuanPerCredit": 0,
+      "excludedThreadIds": []
+    }
+  }
+}

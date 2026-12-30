@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="service-token" content="__TOKEN__">
+  <title>TRAE CLI 统计</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="format.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>TRAE <span>用量与会话</span></h1><p id="status" role="status">正在读取本机会话…</p></div>
+    <button id="refresh"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11a9 9 0 1 0-2.5 7M21 4v7h-7"/></svg><span id="refresh-label">刷新</span></button>
+  </header>
+  <div class="sources" aria-label="用量来源"><button data-source="cli" aria-pressed="true">TRAE CLI</button><button data-source="desktop">TRAE CN 桌面端</button></div>
+  <p id="desktop-info" hidden>按桌面端日志中已结束的对话轮次查账。一次对话可能包含多次模型调用。</p>
+  <p id="notice" role="alert" hidden></p>
+  <details id="failures" hidden open>
+    <summary id="failure-count"></summary>
+    <div id="failure-list"></div>
+  </details>
+  <div class="controls">
+    <div class="periods" aria-label="时间范围">
+      <button data-period="today">今天</button><button data-period="7d">7 天</button><button data-period="30d" aria-pressed="true">30 天</button><button data-period="all">全部</button><button data-period="custom">自定义</button>
+    </div>
+    <select id="model" aria-label="筛选模型"><option value="">全部模型</option></select>
+    <input id="search" type="search" placeholder="搜索项目、会话 ID 或来源" aria-label="搜索项目、会话 ID 或来源">
+  </div>
+  <div id="range" hidden><input id="from" type="date" aria-label="起始日期"> 至 <input id="to" type="date" aria-label="结束日期"></div>
+  <section class="metrics" aria-label="用量摘要">
+    <div><span>总 Token</span><strong id="total">—</strong><small id="count"></small></div>
+    <div><span>输入</span><strong id="input">—</strong><small id="read"></small></div>
+    <div><span>输出</span><strong id="output">—</strong><small id="reasoning"></small></div>
+    <div><span>活跃会话</span><strong id="sessions">—</strong><small id="turns"></small></div>
+  </section>
+  <div class="billing"><span id="charges"></span><button id="credits">查询缺失积分</button></div>
+  <section class="split">
+    <article>
+      <div class="heading"><h2>每日用量</h2><span class="legend">输入 <i></i> 输出</span></div>
+      <div id="trend" aria-label="每日 Token，选择一天查看详情"></div>
+      <p id="day-info" aria-live="polite"></p>
+    </article>
+    <article>
+      <div class="heading"><h2>模型分布</h2><span id="model-unit">调用次数 / Token</span></div>
+      <div id="models"></div>
+    </article>
+  </section>
+  <article class="sessions">
+    <div class="heading"><h2>会话 <span id="session-count"></span></h2>
+      <select id="sort" aria-label="会话排序"><option value="time">最近调用优先</option><option value="total">用量最高优先</option></select>
+    </div>
+    <div class="scroll">
+      <table aria-label="会话统计"><thead><tr><th>项目 / 会话</th><th>模型</th><th id="last-label">最近调用</th><th>轮次</th><th class="cli-only">调用</th><th>输入</th><th>输出</th><th>实扣积分</th><th>总 Token</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <p id="empty" hidden></p>
+    <nav id="pager" aria-label="会话翻页"></nav>
+  </article>
+  <footer><p id="audit"></p><p id="scope-note">按调用时间统计，输入含缓存，输出含推理。只汇总已查到实扣且完整选中的会话。Magpie 估价不代表 TRAE 实扣。</p></footer>
+</main>
+<dialog id="detail" aria-labelledby="dialog-title">
+  <div class="heading"><h2 id="dialog-title">会话明细</h2><button id="close" aria-label="关闭明细">关闭</button></div>
+  <div id="identity"></div><p id="description"></p>
+  <div class="billing"><span id="charge"></span><button id="recheck">查询本会话积分</button></div>
+  <div class="scroll"><table aria-label="逐次调用"><thead><tr><th id="call-time">调用时间</th><th>模型</th><th id="effort-label">强度</th><th>输入</th><th>缓存读</th><th>输出</th><th class="cli-only">其中推理</th><th>总 Token</th></tr></thead><tbody id="calls"></tbody></table></div>
+  <nav id="parts" aria-label="调用翻页"></nav>
+</dialog>
+<dialog id="confirm" aria-labelledby="billing-title">
+  <h2 id="billing-title">查询 TRAE 实扣积分</h2>
+  <p id="scope"></p>
+  <p id="confirm-info">仅适用已登录的国内个人版。插件会将状态库和所需会话复制到系统临时目录，用 TRAE CLI 查询账单，完成后清理副本。不会发起模型调用。</p>
+  <nav><button id="cancel">取消</button><button id="accept">开始查询</button></nav>
+</dialog>
+</body>
+</html>

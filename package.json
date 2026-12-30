@@ -1,0 +1,14 @@
+{
+  "name": "@eya46/magpie-plugins",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eya46/magpie-plugins.git"
+  },
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "test": "pnpm -r test",
+    "test:host": "pnpm --filter @eya46/magpie-traecli-usage test:host"
+  }
+}
