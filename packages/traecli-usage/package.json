@@ -1,6 +1,6 @@
 {
   "name": "@eya46/magpie-traecli-usage",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TRAE CLI 与 TRAE CN 桌面端用量、会话和积分统计，支持同步到 Magpie 用量账本。",
   "author": "eya46",
   "license": "MIT",
@@ -11,7 +11,8 @@
     "lib",
     "page",
     "ui",
-    "LICENSE"
+    "LICENSE",
+    "README.zh-CN.md"
   ],
   "keywords": [
     "magpie",
@@ -43,6 +44,7 @@
     "test:host": "node --test test/host.integration.mjs"
   },
   "magpie": {
+    "name": "TRAE CLI 统计",
     "page": {
       "title": "TRAE CLI",
       "titles": { "zh": "TRAE CLI 统计" },

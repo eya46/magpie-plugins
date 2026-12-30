@@ -41,5 +41,11 @@ pnpm --filter @eya46/magpie-traecli-usage pack --pack-destination dist
 修改对应子包的 `version` 后执行（子包已配置公开发布权限）：
 
 ```sh
-pnpm --filter @eya46/magpie-traecli-usage publish
+pnpm --filter @eya46/magpie-traecli-usage exec npm publish
+```
+
+发布前同步插件说明（中文界面直接读取本地 `README.zh-CN.md`；用 `npm publish` 而非 `pnpm publish` 可把 `readme` 写进 npm 元数据，作为其他语言的兜底）：
+
+```sh
+Copy-Item packages/traecli-usage/README.md packages/traecli-usage/README.zh-CN.md
 ```
