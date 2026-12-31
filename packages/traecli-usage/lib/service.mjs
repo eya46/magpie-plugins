@@ -25,7 +25,8 @@ function collector(directory, options) {
   const home = cliHome(options.cliHome)
   const scan = scanner(home, options.excludedThreadIds)
   const book = creditBook(directory, home, options)
-  const sync = options.sync === false ? null : ledger(join(directory, 'traecli-usage'), Number(options.gatewayPort ?? 3425), modelPricer(home))
+  const priceOf = options.syncCost === false ? undefined : modelPricer(home)
+  const sync = options.sync === false ? null : ledger(join(directory, 'traecli-usage'), Number(options.gatewayPort ?? 3425), priceOf)
   let sessions = [], status = { sync: !!sync }, running
   async function update() {
     await book.init()

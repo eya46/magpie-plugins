@@ -2,14 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { digest, parseRollout } from '../lib/rollout.mjs'
 import { ledger, record } from '../lib/ledger.mjs'
 import { scanner } from '../lib/scan.mjs'
 import { modelPricer } from '../lib/price.mjs'
-import { event, meta, record as usageRecord, time } from './fixtures.mjs'
+import { startService } from '../lib/service.mjs'
+import { event, meta, record as usageRecord, sandbox, time } from './fixtures.mjs'
 
 const t0 = Date.parse('2026-03-24T08:00:00.000Z')
 const iso = ms => new Date(ms).toISOString()
@@ -175,4 +176,31 @@ test('modelPricer matches maker list prices with date pins, tiers and cache rate
   assert.equal(missing, undefined)
   const noCatalog = modelPricer(home, async () => undefined)
   assert.equal(await noCatalog({ baseModel: 'Kimi-K3.2-Flash', model: 'Kimi-K3.2-Flash', in: 1, out: 1 }), undefined)
+})
+
+test('syncCost option defaults to true and omits cost from service sync when disabled', async t => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.magpie.options.syncCost, true)
+  const { home, cli } = await sandbox(t)
+  const batches = []
+  const gw = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const batch = JSON.parse(body)
+    batches.push(batch)
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ records: batch.map((r, i) => ({ index: i, rid: r.rid, status: 'accepted' })) }))
+  }).listen(0, '127.0.0.1')
+  await once(gw, 'listening')
+  t.after(() => gw.close())
+  const service = await startService(join(home, 'cfg-off'), {
+    port: 0, gatewayPort: gw.address().port, cliHome: cli, sync: true, syncCost: false, intervalSeconds: 3600,
+  })
+  try {
+    for (let i = 0; i < 100 && !batches.length; i++) await new Promise(r => setTimeout(r, 25))
+    assert.ok(batches.length > 0)
+    for (const row of batches.flat()) assert.equal('cost' in row, false)
+  } finally {
+    await service.close()
+  }
 })

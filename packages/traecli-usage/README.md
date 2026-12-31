@@ -41,7 +41,7 @@ magpie plugin add @eya46/magpie-traecli-usage
 
 - 实扣积分只属于完整会话。筛选命中部分调用时，表格标记「部分」，不将整笔积分计入所选范围。混用多个模型的完整会话会计入总实扣，单模型费率只用完全属于该模型的已查会话计算。
 - 「每亿」按已查会话的实扣积分除以同一批会话的 token 数，再乘一亿。设置 `yuanPerCredit` 后显示折合人民币，可用订阅费除以同期可用积分换算。未知账单不计为零。仍在运行、账号不匹配或账单暂未结算时，可稍后在会话明细里重查。
-- CLI 上报的美元费用按 models.dev 原厂目录价估算：插件只读 Magpie 本地缓存的 `models.json` 与 `cliHome` 的 `models_cache.json`，优先用 `config_name` 匹配原厂非零价格（支持日期后缀型号与上下文分档价），作为 `cost` 写入账本后按该值展示，不随价格表变化重算。查不到原厂价的模型省略 `cost`，回退宿主自动计价。桌面端记录仍由宿主按模型定价估算。插件不会把积分当成美元写入；当前 `reported` 接口也无法上报原始积分或缓存未知标记。
+- CLI 上报的美元费用由 `syncCost` 控制（默认开启）。开启时按 models.dev 原厂目录价估算：插件只读 Magpie 本地缓存的 `models.json` 与 `cliHome` 的 `models_cache.json`，优先用 `config_name` 匹配原厂非零价格（支持日期后缀型号与上下文分档价），作为 `cost` 写入账本后按该值展示，不随价格表变化重算；Magpie 界面按你的货币设置（如 CNY）乘汇率显示为 `¥`。注意 TRAE 本地日志不提供缓存命中明细，估算时缓存读取按 0 处理，长上下文下每行估算会偏高（对比 WorkBuddy 本地会话有 `cached_tokens` 明细，大部分输入走低价缓存读取，所以费用低很多）。查不到原厂价的模型省略 `cost`。关闭 `syncCost` 后插件不再写入 `cost`（Magpie 对无 `cost` 的 reported 记录仍可能按自身价格表自动计价）。桌面端记录不受 `syncCost` 影响，仍由宿主按模型定价估算。插件不会把积分当成美元写入；当前 `reported` 接口也无法上报原始积分或缓存未知标记。
 
 ## 配置
 
@@ -50,6 +50,7 @@ magpie plugin add @eya46/magpie-traecli-usage
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `sync` | `true` | 是否将用量同步到本机 Magpie |
+| `syncCost` | `true` | 上报 CLI 用量时是否写入按原厂 API 目录价估算的美元费用（`cost`）。仅对新上报记录生效；TRAE 日志无缓存明细，长上下文估算会偏高 |
 | `syncDesktop` | `false` | 另将桌面端账单按轮次上报，依赖 `sync` |
 | `gatewayPort` | `3425` | 本机 Magpie HTTP 网关的端口，仅连接 `127.0.0.1` |
 | `port` | `3547` | 本地看板服务端口，只监听回环地址 |

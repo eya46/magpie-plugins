@@ -1,6 +1,6 @@
 {
   "name": "@eya46/magpie-traecli-usage",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "TRAE CLI 与 TRAE CN 桌面端用量、会话和积分统计，支持同步到 Magpie 用量账本。",
   "author": "eya46",
   "license": "MIT",
@@ -56,6 +56,7 @@
     "options": {
       "port": 3547,
       "sync": true,
+      "syncCost": true,
       "syncDesktop": false,
       "gatewayPort": 3425,
       "intervalSeconds": 120,
