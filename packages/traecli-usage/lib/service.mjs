@@ -6,6 +6,7 @@ import { cliHome, scanner } from './scan.mjs'
 import { ledger } from './ledger.mjs'
 import { creditBook } from './credits.mjs'
 import { desktopSource } from './desktop.mjs'
+import { modelPricer } from './price.mjs'
 import { day, summarize } from './stats.mjs'
 
 const publicFiles = new Map([
@@ -24,7 +25,7 @@ function collector(directory, options) {
   const home = cliHome(options.cliHome)
   const scan = scanner(home, options.excludedThreadIds)
   const book = creditBook(directory, home, options)
-  const sync = options.sync === false ? null : ledger(join(directory, 'traecli-usage'), Number(options.gatewayPort ?? 3425))
+  const sync = options.sync === false ? null : ledger(join(directory, 'traecli-usage'), Number(options.gatewayPort ?? 3425), modelPricer(home))
   let sessions = [], status = { sync: !!sync }, running
   async function update() {
     await book.init()

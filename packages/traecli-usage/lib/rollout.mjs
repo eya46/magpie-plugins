@@ -37,10 +37,15 @@ function time(value) {
   return n >= Date.UTC(2000, 0, 1) ? new Date(n).toISOString() : ''
 }
 
+const modelItem = /"item"\s*:\s*\{\s*"type"\s*:\s*"(Reasoning|AgentMessage)"/
+const toolItem = /"item"\s*:\s*\{\s*"type"\s*:\s*"(CommandExecution|FileChange|McpToolCall|WebSearch|TerminalInteraction)"/
+
 export async function parseRollout(lines) {
-  let id, project, origin, started, turn, context, effort
+  let id, project, origin, started, turn, context, effort, turnCtxMs = 0, turnStartMs = 0
+  let lastCall = null
   let counted = 0, invalid = 0, excluded = 0
-  const seen = new Set(), calls = [], starts = new Set(), completed = new Set()
+  const seen = new Set(), calls = [], starts = new Set(), completed = new Set(), meta = new Map()
+  const endpoints = {}
   for await (const line of lines) {
     // Tool results, images and prompts can be megabytes long. Inspect only
     // the envelope before deciding to parse a line, including _trae_batch.
@@ -48,8 +53,16 @@ export async function parseRollout(lines) {
     const kind = head.match(/"type"\s*:\s*"([^"]+)"/)
     const payloadAt = head.indexOf('"payload"')
     if (kind && (payloadAt < 0 || kind.index < payloadAt)) {
-      if (!['session_meta', 'turn_context', 'token_usage_record', 'event_msg'].includes(kind[1])) continue
-      if (kind[1] === 'event_msg' && /"payload"\s*:\s*\{\s*"type"\s*:\s*"(?!token_count"|task_started"|task_complete")[^"]+"/.test(head)) continue
+      if (kind[1] === 'response_item') {
+        if (!head.includes('"type":"trae_extra_info"')) continue
+      } else {
+        if (!['session_meta', 'turn_context', 'token_usage_record', 'event_msg'].includes(kind[1])) continue
+        if (kind[1] === 'event_msg') {
+          if (head.includes('"type":"item_completed"')) {
+            if (!modelItem.test(line.slice(0, 1024)) && !toolItem.test(line.slice(0, 1024))) continue
+          } else if (/"payload"\s*:\s*\{\s*"type"\s*:\s*"(?!token_count"|task_started"|task_complete")[^"]+"/.test(head)) continue
+        }
+      }
     }
     if (!head.trim()) continue
     let event
@@ -66,24 +79,47 @@ export async function parseRollout(lines) {
       context ||= identity(p)
       continue
     }
+    if (event.type === 'response_item' && p.type === 'trae_extra_info') {
+      const ep = label(p.extra_info?.model)
+      if (lastCall && ep) meta.get(lastCall).ep = ep
+      continue
+    }
+    if (event.type === 'event_msg' && p.type === 'item_completed') {
+      const it = label(p.item?.type)
+      const s = p.started_at_ms, e = p.completed_at_ms
+      const itemTurn = label(p.turn_id)
+      if (lastCall && Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e >= s && (!itemTurn || itemTurn === lastCall.turn)) {
+        const m = meta.get(lastCall)
+        if (it === 'Reasoning' || it === 'AgentMessage') m.mi.push({ t: it, s, e })
+        else m.toolsEnd = Math.max(m.toolsEnd, e)
+      }
+      continue
+    }
     if (event.type === 'event_msg' && p.type === 'task_started') {
       turn = label(p.turn_id)
       if (turn) starts.add(turn)
       effort = ''
+      turnStartMs = Date.parse(event.timestamp) || 0
+      turnCtxMs = 0
+      lastCall = null
       continue
     }
-    if (event.type === 'event_msg' && p.type === 'task_complete') {
+    if (event.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) {
       completed.add(label(p.turn_id))
+      lastCall = null
       continue
     }
     if (event.type === 'turn_context') {
       turn = label(p.turn_id) || turn
       context = identity(p, context)
       effort = label(p.effort)
+      turnCtxMs = Date.parse(event.timestamp) || turnCtxMs
+      lastCall = null
       continue
     }
     const snapshot = event.type === 'event_msg' && p.type === 'token_count'
     if (!snapshot && event.type !== 'token_usage_record') continue
+    lastCall = null
     const u = snapshot ? p.info?.last_token_usage : p.usage
     const total = snapshot ? p.info?.total_token_usage?.total_tokens : p.thread_token_usage?.total_tokens
     if (snapshot && (!u || total <= counted)) continue
@@ -114,8 +150,41 @@ export async function parseRollout(lines) {
     const t = time(event.timestamp)
     const name = variant && !model?.toLowerCase().endsWith('__' + variant.toLowerCase()) ? `${model}__${variant}` : model
     if (!session || !t || !model || !label(name)) { invalid++; continue }
-    calls.push({ rid, t, turn: turnId, model: name, effort: effort || undefined, snapshot, ...usage })
+    const call = { rid, t, turn: turnId, model: name, baseModel: model, effort: effort || undefined, snapshot, ...usage }
+    calls.push(call)
+    meta.set(call, { mi: [], toolsEnd: 0, ep: '', baseMs: turnCtxMs || turnStartMs })
+    lastCall = call
+  }
+  let prevTurn, prevBoundary
+  const votes = new Map()
+  for (const call of calls) {
+    const m = meta.get(call), tsMs = Date.parse(call.t)
+    const base = call.turn !== prevTurn ? m.baseMs : prevBoundary
+    prevTurn = call.turn
+    const ms = Math.round(tsMs - base)
+    if (ms > 0 && ms <= 86400000) {
+      call.ms = ms
+      if (m.mi.length) {
+        const start = Math.min(...m.mi.map(x => x.s))
+        const ttft = Math.round(start - base)
+        if (ttft > 0 && ttft <= ms) call.ttft_ms = ttft
+      }
+    }
+    prevBoundary = Math.max(m.toolsEnd, base, Number.isFinite(tsMs) ? tsMs : 0)
+    if (m.ep && call.baseModel) {
+      if (!votes.has(m.ep)) votes.set(m.ep, new Map())
+      const v = votes.get(m.ep)
+      v.set(call.baseModel, (v.get(call.baseModel) || 0) + 1)
+    }
+  }
+  for (const [ep, v] of votes) {
+    endpoints[ep] = [...v].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]
+  }
+  for (const call of calls) {
+    const m = meta.get(call)
+    if (m.ep) call.endpoint = m.ep
+    call.served = (m.ep && endpoints[m.ep]) || call.baseModel
   }
   const turns = [...starts].map(id => ({ id, complete: completed.has(id) }))
-  return { id, project, origin, started, calls, turns, invalid, excluded }
+  return { id, project, origin, started, calls, turns, endpoints, invalid, excluded }
 }

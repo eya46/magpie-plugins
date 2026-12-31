@@ -47,7 +47,7 @@ export function scanner(home, excludedThreadIds = []) {
   const excluded = new Set(excludedThreadIds)
   return async function scan() {
     const report = { files: 0, unreadable: 0, invalid: 0, excluded: 0, duplicates: 0, recovered: 0 }
-    const next = new Map(), sessions = new Map(), ids = new Set()
+    const next = new Map(), sessions = new Map(), ids = new Set(), epModels = {}
     for (const folder of ['sessions', 'archived_sessions']) {
       for await (const path of rollouts(join(home, folder), report)) {
         report.files++
@@ -62,6 +62,7 @@ export function scanner(home, excludedThreadIds = []) {
           continue
         }
         next.set(path, file)
+        for (const [ep, model] of Object.entries(file.data.endpoints || {})) epModels[ep] ??= model
         const { calls, id, project, origin, started, invalid } = file.data
         report.invalid += invalid
         report.excluded += file.data.excluded
@@ -79,7 +80,10 @@ export function scanner(home, excludedThreadIds = []) {
       }
     }
     cache = next
-    for (const session of sessions.values()) session.calls.sort((a, b) => a.t.localeCompare(b.t))
+    for (const session of sessions.values()) {
+      session.calls.sort((a, b) => a.t.localeCompare(b.t))
+      for (const call of session.calls) if (call.endpoint && epModels[call.endpoint]) call.served = epModels[call.endpoint]
+    }
     return { sessions: [...sessions.values()], report }
   }
 }

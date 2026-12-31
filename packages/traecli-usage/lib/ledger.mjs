@@ -4,12 +4,31 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { digest } from './rollout.mjs'
 
+const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\x00-\x1f\x7f]/.test(value)
+const wholeMs = n => Number.isInteger(n) && n > 0 && n <= 86_400_000
+
 // Whitelist the public ingestion schema. In particular no project, turn text,
-// account, credit amount, API price or inferred cache hit enters the ledger.
-export function record(session, call, desktop = false) {
+// account, credit amount or inferred cache hit enters the ledger.
+export function record(session, call, desktop = false, cost) {
   const { t, rid, model, effort, out, reasoning, cache_read, cache_write } = call
-  return { t, rid, agent: desktop ? 'trae-desktop' : 'traecli', provider: 'trae', session, model, req: model,
+  const row = { t, rid, agent: desktop ? 'trae-desktop' : 'traecli', provider: 'trae', session,
+    model: desktop ? model : (call.baseModel || model), req: model,
     effort, in: call.in, out, reasoning, cache_read, cache_write, status: 200 }
+  if (!desktop) {
+    if (text(call.served)) row.served = call.served
+    if (wholeMs(call.ms)) row.ms = call.ms
+    if (wholeMs(call.ttft_ms) && row.ms && call.ttft_ms <= row.ms) row.ttft_ms = call.ttft_ms
+  }
+  if (Number.isFinite(cost) && cost >= 0 && cost <= 10000) row.cost = cost
+  return row
+}
+
+// Hash only the fields the original receipt hashed, with model restored to its
+// former value, so upgraded code doesn't mark already-reported rows as changed.
+function receiptDigest(row) {
+  return digest({ t: row.t, rid: row.rid, agent: row.agent, provider: row.provider, session: row.session,
+    model: row.req, req: row.req, effort: row.effort, in: row.in, out: row.out, reasoning: row.reasoning,
+    cache_read: row.cache_read, cache_write: row.cache_write, status: row.status })
 }
 
 // node:http talks directly to loopback, without following redirects or adding
@@ -37,7 +56,9 @@ function post(port, batch) {
       })
     })
     req.on('error', reject)
-    req.end(JSON.stringify(batch))
+    // Ingest has no first_reasoning_ms field; omitting reasoning on timed rows
+    // lets Magpie time speed as all output tokens over the decode window.
+    req.end(JSON.stringify(batch.map(row => row.agent === 'traecli' && row.ttft_ms > 0 ? { ...row, reasoning: undefined } : row)))
   })
 }
 
@@ -51,7 +72,7 @@ export async function writeJSON(file, value) {
   }
 }
 
-export function ledger(dir, gatewayPort) {
+export function ledger(dir, gatewayPort, priceOf) {
   if (!Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) throw new Error('Magpie 网关端口无效')
   const file = join(dir, `receipts-${gatewayPort}.json`)
   let receipts
@@ -70,10 +91,13 @@ export function ledger(dir, gatewayPort) {
       }
       for (const { id, calls, desktop } of sessions) {
         for (const call of calls) {
-          const row = record(id, call, desktop)
+          let cost
+          if (priceOf && !desktop) cost = await priceOf(call)
+          const row = record(id, call, desktop, cost)
+          const fingerprint = receiptDigest(row)
           const previous = receipts[row.rid]
           if (!previous) pending.push(row)
-          else if (previous !== digest(row)) result.changed++
+          else if (previous !== fingerprint) result.changed++
           else result.confirmed++
         }
       }
@@ -96,7 +120,7 @@ export function ledger(dir, gatewayPort) {
             throw new Error('Magpie 回执与请求不匹配')
           }
           for (const ack of acks) {
-            receipts[ack.rid] = digest(batch[ack.index])
+            receipts[ack.rid] = receiptDigest(batch[ack.index])
             if (ack.status === 'accepted') result.accepted++
           }
           result.confirmed += batch.length
